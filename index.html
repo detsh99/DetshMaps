@@ -1,0 +1,1405 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>
+<title>DetshMaps — Global Harita</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;700&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css"/>
+<style>
+:root{
+  --ink:#080810;--ink2:#0f0f1a;--ink3:#161626;--ink4:#1e1e32;
+  --glass:rgba(8,8,16,0.88);--glassl:rgba(22,22,38,0.75);--glassx:rgba(30,30,52,0.6);
+  --border:rgba(255,255,255,0.06);--border2:rgba(255,255,255,0.12);--border3:rgba(255,255,255,0.2);
+  --accent:#00ffb3;--accent2:#ff4d6d;--accent3:#4d9fff;--accent4:#ffd23f;--accent5:#c77dff;
+  --text:#eef0ff;--muted:rgba(238,240,255,0.5);--muted2:rgba(238,240,255,0.25);--muted3:rgba(238,240,255,0.12);
+  --r:12px;--r2:18px;--shadow:0 8px 32px rgba(0,0,0,.7);--shadow2:0 2px 12px rgba(0,0,0,.5);
+  --sidebar-w:280px;--right-w:52px;--topbar-h:56px;--statusbar-h:34px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--ink);font-family:'Space Grotesk',sans-serif;color:var(--text)}
+body{cursor:crosshair}
+#map{position:fixed;inset:0;z-index:1}
+
+/* ── SCANLINE ── */
+body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,0.018) 3px,rgba(0,0,0,0.018) 4px);pointer-events:none;z-index:9998}
+body::after{content:'';position:fixed;inset:0;background:radial-gradient(ellipse at 50% 0%,rgba(0,255,179,0.04) 0%,transparent 60%);pointer-events:none;z-index:9997}
+
+/* ── TOPBAR ── */
+#topbar{position:fixed;top:0;left:0;right:0;height:var(--topbar-h);z-index:2500;display:flex;align-items:center;padding:0 14px;gap:12px;background:rgba(8,8,16,0.95);backdrop-filter:blur(24px) saturate(180%);border-bottom:1px solid var(--border2);box-shadow:0 1px 0 rgba(0,255,179,0.08)}
+
+#logo{display:flex;align-items:center;gap:9px;cursor:pointer;flex-shrink:0}
+#logo-mark{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,var(--accent),var(--accent3));display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 0 20px rgba(0,255,179,0.4);flex-shrink:0}
+#logo-text{display:flex;flex-direction:column;line-height:1}
+#logo-name{font-family:'Playfair Display',serif;font-weight:800;font-size:17px;color:var(--text);letter-spacing:-0.3px}
+#logo-tagline{font-family:'JetBrains Mono',monospace;font-size:8px;color:var(--accent);letter-spacing:2px;text-transform:uppercase;opacity:.8}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 20px rgba(0,255,179,0.4)}50%{opacity:.7;box-shadow:0 0 10px rgba(0,255,179,0.2)}}
+#logo-mark{animation:pulse 3s ease-in-out infinite}
+
+/* SEARCH */
+#search-wrap{flex:1;max-width:500px;position:relative;margin:0 4px}
+#search-box{width:100%;background:var(--glassl);border:1px solid var(--border2);border-radius:10px;padding:10px 42px 10px 16px;font-family:'Space Grotesk',sans-serif;font-size:13px;color:var(--text);outline:none;transition:.25s;height:38px}
+#search-box::placeholder{color:var(--muted)}
+#search-box:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,255,179,0.1),inset 0 1px 0 rgba(255,255,255,0.05)}
+#search-btn{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--accent);cursor:pointer;display:flex;align-items:center;padding:4px}
+#search-spinner{position:absolute;right:10px;top:50%;transform:translateY(-50%);display:none}
+@keyframes spin{to{transform:translateY(-50%) rotate(360deg)}}
+#search-spinner.show{display:block;animation:spin .8s linear infinite}
+#search-results{position:absolute;top:calc(100% + 6px);left:0;right:0;background:rgba(10,10,18,0.99);border:1px solid var(--border2);border-radius:var(--r2);overflow:hidden;display:none;z-index:4000;max-height:320px;overflow-y:auto;box-shadow:var(--shadow)}
+.sr-item{padding:10px 14px;font-size:13px;cursor:pointer;display:flex;align-items:flex-start;gap:10px;border-bottom:1px solid var(--border);transition:.15s}
+.sr-item:last-child{border:none}
+.sr-item:hover{background:rgba(0,255,179,0.06);color:var(--accent)}
+.sr-icon{font-size:14px;opacity:.7;margin-top:2px;flex-shrink:0}
+.sr-main{font-weight:600;font-size:12px}
+.sr-sub{font-size:10px;color:var(--muted2);margin-top:1px;line-height:1.4}
+.sr-badge{display:inline-block;background:rgba(0,255,179,.12);color:var(--accent);font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 5px;border-radius:4px;margin-left:6px;letter-spacing:.5px}
+
+/* TOPBAR BUTTONS */
+#topbar-right{display:flex;align-items:center;gap:6px;margin-left:auto;flex-shrink:0}
+.tb-btn{background:var(--glassl);border:1px solid var(--border);border-radius:9px;padding:6px 10px;font-family:'Space Grotesk',sans-serif;font-size:11px;font-weight:600;color:var(--muted);cursor:pointer;display:flex;align-items:center;gap:5px;transition:.15s;white-space:nowrap;letter-spacing:.5px;height:34px}
+.tb-btn:hover{color:var(--text);border-color:var(--border2);background:var(--glassx)}
+.tb-btn.on{color:var(--accent);border-color:rgba(0,255,179,.35);background:rgba(0,255,179,.06)}
+.tb-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.tb-btn-icon{background:var(--glassl);border:1px solid var(--border);border-radius:9px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);transition:.15s;flex-shrink:0}
+.tb-btn-icon:hover{color:var(--text);border-color:var(--border2)}
+.tb-btn-icon svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ── LEFT SIDEBAR ── */
+#sidebar{position:fixed;top:var(--topbar-h);left:0;bottom:var(--statusbar-h);width:var(--sidebar-w);z-index:2000;background:rgba(8,8,16,0.94);backdrop-filter:blur(24px);border-right:1px solid var(--border);display:flex;flex-direction:column;transform:translateX(0);transition:transform .32s cubic-bezier(.4,0,.2,1);overflow-y:auto;overflow-x:hidden}
+#sidebar::-webkit-scrollbar{width:2px}
+#sidebar::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+#sidebar.collapsed{transform:translateX(calc(-1 * var(--sidebar-w)))}
+
+#sb-toggle{position:fixed;top:calc(var(--topbar-h) + 12px);left:var(--sidebar-w);z-index:2100;background:rgba(8,8,16,0.9);border:1px solid var(--border2);border-left:none;width:18px;height:36px;border-radius:0 8px 8px 0;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:9px;transition:left .32s cubic-bezier(.4,0,.2,1);backdrop-filter:blur(10px)}
+#sb-toggle.closed{left:0}
+
+.s-section{padding:12px 14px;border-bottom:1px solid var(--border);flex-shrink:0}
+.s-label{font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;letter-spacing:2.5px;color:var(--muted2);text-transform:uppercase;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.s-label::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* LAYERS */
+.layer-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px}
+.layer-card{background:var(--glassl);border:1px solid var(--border);border-radius:9px;padding:9px 6px;cursor:pointer;text-align:center;transition:.2s;font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.3px}
+.layer-card:hover{border-color:var(--border2);color:var(--text);background:var(--glassx)}
+.layer-card.active{border-color:var(--accent);color:var(--accent);background:rgba(0,255,179,.07)}
+.layer-icon{font-size:18px;margin-bottom:3px;display:block}
+
+/* POI */
+.poi-list{display:flex;flex-direction:column;gap:3px}
+.poi-row{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;cursor:pointer;transition:.15s;font-size:12px;color:var(--muted)}
+.poi-row:hover{background:var(--glassl);color:var(--text)}
+.poi-row.on{color:var(--text)}
+.poi-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.poi-count{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted2);margin-left:auto;background:var(--glassl);padding:2px 6px;border-radius:4px}
+.poi-toggle{width:26px;height:15px;border-radius:8px;background:var(--ink4);position:relative;transition:.2s;flex-shrink:0;margin-left:4px}
+.poi-toggle.on{background:var(--accent)}
+.poi-toggle::after{content:'';position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:white;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.poi-toggle.on::after{left:13px}
+
+/* ROUTE PANEL */
+#route-panel{display:none;flex-direction:column;gap:8px}
+.route-input-row{display:flex;align-items:center;gap:8px;background:var(--glassl);border:1px solid var(--border2);border-radius:10px;padding:8px 12px;transition:.2s}
+.route-input-row:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px rgba(0,255,179,.08)}
+.route-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.route-input-row input{flex:1;background:none;border:none;font-family:'Space Grotesk',sans-serif;font-size:12px;color:var(--text);outline:none;min-width:0}
+.route-input-row input::placeholder{color:var(--muted)}
+.route-mode-btns{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:4px}
+.rm-btn{background:var(--glassl);border:1px solid var(--border);border-radius:8px;padding:7px 4px;cursor:pointer;text-align:center;font-size:10px;color:var(--muted);transition:.2s;font-weight:600}
+.rm-btn:hover{border-color:var(--border2);color:var(--text)}
+.rm-btn.active{border-color:var(--accent3);color:var(--accent3);background:rgba(77,159,255,.08)}
+.rm-btn span{display:block;font-size:16px;margin-bottom:2px}
+#route-go{background:linear-gradient(135deg,var(--accent),#00cc8f);border:none;border-radius:10px;padding:11px;font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:var(--ink);cursor:pointer;letter-spacing:.5px;transition:.15s;text-transform:uppercase}
+#route-go:hover{filter:brightness(1.1) saturate(1.2)}
+#route-go:disabled{opacity:.5;cursor:not-allowed;filter:none}
+#route-result{background:var(--glassl);border:1px solid var(--border2);border-radius:10px;padding:13px;display:none;animation:fadeUp .3s ease}
+.rr-header{display:flex;align-items:flex-start;justify-content:space-between}
+.rr-dist{font-family:'JetBrains Mono',monospace;font-size:24px;color:var(--accent);font-weight:700;line-height:1}
+.rr-time{font-size:11px;color:var(--muted);margin-top:3px}
+.rr-mode-badge{font-size:20px;line-height:1}
+.rr-via{font-size:10px;color:var(--muted2);margin-top:8px;line-height:1.5}
+.rr-steps{margin-top:8px;max-height:160px;overflow-y:auto}
+.rr-step{padding:5px 0;border-bottom:1px solid var(--border);font-size:10px;color:var(--muted);display:flex;gap:8px;align-items:flex-start;line-height:1.4}
+.rr-step:last-child{border:none}
+.rr-step-icon{font-size:12px;flex-shrink:0;margin-top:1px}
+.rr-clear{font-size:10px;color:var(--accent2);cursor:pointer;margin-top:8px;display:inline-flex;align-items:center;gap:4px;transition:.15s}
+.rr-clear:hover{opacity:.7}
+#route-loading{display:none;font-size:11px;color:var(--muted);text-align:center;padding:8px 0}
+@keyframes dots{0%,100%{opacity:.2}50%{opacity:1}}
+.dot-anim span{animation:dots 1.4s ease-in-out infinite}
+.dot-anim span:nth-child(2){animation-delay:.2s}
+.dot-anim span:nth-child(3){animation-delay:.4s}
+
+/* STATS */
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.stat-card{background:var(--glassl);border:1px solid var(--border);border-radius:9px;padding:10px 10px 8px}
+.stat-val{font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:700;color:var(--accent);line-height:1}
+.stat-key{font-family:'JetBrains Mono',monospace;font-size:8px;letter-spacing:1.5px;color:var(--muted2);text-transform:uppercase;margin-top:4px}
+
+/* WEATHER */
+#weather-card{background:linear-gradient(135deg,rgba(77,159,255,.12) 0%,rgba(0,255,179,.06) 100%);border:1px solid rgba(77,159,255,.2);border-radius:var(--r);padding:14px;cursor:pointer;transition:.2s}
+#weather-card:hover{border-color:rgba(77,159,255,.4)}
+.wx-row{display:flex;align-items:flex-start;justify-content:space-between}
+.wx-temp{font-family:'Playfair Display',serif;font-size:34px;font-weight:700;color:var(--text);line-height:1}
+.wx-feels{font-size:10px;color:var(--muted);margin-top:2px}
+.wx-emoji{font-size:36px;line-height:1}
+.wx-city{font-size:13px;color:var(--text);font-weight:600;margin-top:6px}
+.wx-desc{font-size:10px;color:var(--accent3);margin-top:2px}
+.wx-details{display:flex;gap:12px;margin-top:8px;flex-wrap:wrap}
+.wx-detail{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted2);display:flex;gap:4px;align-items:center}
+
+/* CITIES */
+#city-panel{display:flex;flex-direction:column;gap:3px;max-height:220px;overflow-y:auto}
+#city-panel::-webkit-scrollbar{width:2px}
+#city-panel::-webkit-scrollbar-thumb{background:var(--border2)}
+.city-item{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer;transition:.15s;font-size:11px;color:var(--muted)}
+.city-item:hover{background:var(--glassl);color:var(--text)}
+.city-flag{font-size:16px;flex-shrink:0}
+.city-info{flex:1;min-width:0}
+.city-name{font-weight:600;color:var(--text);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.city-sub{font-size:9px;color:var(--muted2)}
+.city-tz{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--accent);background:rgba(0,255,179,.08);padding:2px 5px;border-radius:4px;flex-shrink:0}
+
+/* MEASURE */
+#measure-result{background:var(--glassl);border:1px solid var(--border2);border-radius:10px;padding:10px 12px;display:none;font-size:12px;color:var(--muted);animation:fadeUp .3s ease}
+
+/* ── RIGHT PANEL ── */
+#right-panel{position:fixed;top:var(--topbar-h);right:0;bottom:var(--statusbar-h);width:var(--right-w);z-index:2000;background:rgba(8,8,16,0.94);backdrop-filter:blur(24px);border-left:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:10px 0;gap:5px;overflow-y:auto;overflow-x:hidden}
+#right-panel::-webkit-scrollbar{width:0}
+.r-btn{width:36px;height:36px;border-radius:9px;background:var(--glassl);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);font-size:15px;transition:.2s;flex-shrink:0;position:relative}
+.r-btn:hover{color:var(--text);border-color:var(--border2);background:var(--glassx)}
+.r-btn.on{color:var(--accent);border-color:rgba(0,255,179,.4);background:rgba(0,255,179,.06)}
+.r-btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.r-tip{position:absolute;right:calc(100% + 8px);top:50%;transform:translateY(-50%);background:rgba(10,10,18,.99);border:1px solid var(--border2);border-radius:6px;padding:4px 8px;font-size:10px;color:var(--text);white-space:nowrap;opacity:0;pointer-events:none;transition:.15s;font-weight:600}
+.r-btn:hover .r-tip{opacity:1}
+.r-divider{width:22px;height:1px;background:var(--border);flex-shrink:0;margin:2px 0}
+
+/* ── STATUS BAR ── */
+#statusbar{position:fixed;bottom:0;left:0;right:0;height:var(--statusbar-h);z-index:2000;background:rgba(8,8,16,0.95);backdrop-filter:blur(16px);border-top:1px solid var(--border);display:flex;align-items:center;padding:0 14px;gap:16px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);transition:padding-left .32s cubic-bezier(.4,0,.2,1)}
+#statusbar.sb-expanded{padding-left:14px}
+.sb-item{display:flex;align-items:center;gap:5px;flex-shrink:0}
+.sb-dot{width:5px;height:5px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px var(--accent)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.sb-dot{animation:blink 2s ease-in-out infinite}
+#coords-live{min-width:200px}
+#scale-bar{height:10px;display:flex;align-items:center;gap:5px;margin-left:auto;color:var(--muted2)}
+#scale-line{width:60px;height:2px;background:var(--text);border-left:2px solid var(--text);border-right:2px solid var(--text)}
+
+/* ── MINIMAP ── */
+#minimap-wrap{position:fixed;bottom:var(--statusbar-h);right:var(--right-w);width:180px;height:115px;z-index:1900;border-top:1px solid var(--border2);border-left:1px solid var(--border2);overflow:hidden;opacity:.9;transition:opacity .2s;border-radius:8px 0 0 0}
+#minimap-wrap:hover{opacity:1}
+#minimap{width:100%;height:100%}
+#minimap-label{position:absolute;top:5px;left:7px;font-family:'JetBrains Mono',monospace;font-size:8px;letter-spacing:1.5px;color:var(--accent);font-weight:700;pointer-events:none;z-index:1;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+#minimap-cross{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:12px;height:12px;pointer-events:none;z-index:2}
+#minimap-cross::before,#minimap-cross::after{content:'';position:absolute;background:var(--accent);opacity:.7}
+#minimap-cross::before{width:100%;height:1px;top:50%;left:0;transform:translateY(-50%)}
+#minimap-cross::after{height:100%;width:1px;left:50%;top:0;transform:translateX(-50%)}
+
+/* ── TIMELINE ── */
+#timeline{position:fixed;top:var(--topbar-h);left:var(--sidebar-w);right:var(--right-w);height:34px;z-index:1900;background:rgba(8,8,16,.9);border-bottom:1px solid var(--border);backdrop-filter:blur(10px);display:none;align-items:center;padding:0 14px;gap:10px;transition:left .32s cubic-bezier(.4,0,.2,1)}
+#timeline-slider{flex:1;-webkit-appearance:none;height:3px;background:var(--ink4);border-radius:2px;outline:none;accent-color:var(--accent)}
+#timeline-label{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--accent);min-width:48px;text-align:right}
+#timeline-desc{font-size:10px;color:var(--muted2);min-width:80px}
+
+/* ── TOAST ── */
+#toast{position:fixed;bottom:calc(var(--statusbar-h) + 12px);left:50%;transform:translateX(-50%) translateY(8px);background:rgba(8,8,16,0.96);border:1px solid var(--border2);border-radius:10px;padding:10px 18px;font-size:12px;color:var(--text);z-index:9500;opacity:0;transition:.3s;pointer-events:none;white-space:nowrap;backdrop-filter:blur(16px);box-shadow:var(--shadow)}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast .t-accent{color:var(--accent)}
+
+/* ── POPUP ── */
+.leaflet-popup-content-wrapper{background:rgba(8,8,16,0.98)!important;border:1px solid var(--border2)!important;border-radius:var(--r2)!important;color:var(--text)!important;box-shadow:var(--shadow)!important}
+.leaflet-popup-tip{background:rgba(8,8,16,0.98)!important}
+.leaflet-popup-content{margin:13px 15px!important;font-family:'Space Grotesk',sans-serif!important}
+.pop-name{font-size:13px;font-weight:700;margin-bottom:4px;line-height:1.3}
+.pop-addr{font-size:10px;color:var(--muted);line-height:1.5;margin-bottom:4px}
+.pop-desc{font-size:11px;color:var(--muted);line-height:1.5}
+.pop-coords{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted2);margin-top:5px}
+.pop-tag{display:inline-block;margin-top:6px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;letter-spacing:1px;padding:3px 7px;border-radius:4px;text-transform:uppercase;margin-right:4px}
+.pop-actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.pop-action{font-size:10px;color:var(--accent3);cursor:pointer;background:rgba(77,159,255,.1);border-radius:5px;padding:3px 8px;transition:.15s;border:1px solid rgba(77,159,255,.2)}
+.pop-action:hover{background:rgba(77,159,255,.2)}
+
+/* ── DRAW MODE ── */
+body.draw-mode{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='5' fill='%2300ffb3' opacity='.8'/%3E%3Ccircle cx='12' cy='12' r='2' fill='white'/%3E%3C/svg%3E") 12 12, crosshair}
+
+/* ── CONTEXT MENU ── */
+#ctx-menu{position:fixed;z-index:9000;background:rgba(10,10,18,.99);border:1px solid var(--border2);border-radius:var(--r);overflow:hidden;display:none;min-width:170px;box-shadow:var(--shadow);animation:fadeUp .15s ease}
+.ctx-item{padding:9px 14px;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:9px;transition:.12s;color:var(--muted);font-weight:500}
+.ctx-item:hover{background:rgba(0,255,179,.06);color:var(--text)}
+.ctx-item.danger{color:var(--accent2)}
+.ctx-item.danger:hover{background:rgba(255,77,109,.06)}
+.ctx-sep{height:1px;background:var(--border);margin:3px 0}
+.ctx-icon{font-size:14px}
+
+/* ── 3D PANEL ── */
+#tilt-indicator{position:fixed;bottom:calc(var(--statusbar-h) + 8px);left:calc(var(--sidebar-w) + 10px);font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted2);display:none;align-items:center;gap:6px;z-index:1800;transition:left .32s}
+
+/* ANIMATIONS */
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.s-section{animation:fadeUp .4s ease both}
+.s-section:nth-child(2){animation-delay:.05s}
+.s-section:nth-child(3){animation-delay:.1s}
+.s-section:nth-child(4){animation-delay:.15s}
+.s-section:nth-child(5){animation-delay:.2s}
+.s-section:nth-child(6){animation-delay:.25s}
+
+/* MOBILE */
+@media(max-width:768px){
+  :root{--sidebar-w:100vw;--right-w:0px;--topbar-h:52px}
+  #sidebar{bottom:0;height:auto;max-height:65vh;top:auto;transform:translateY(100%);border-top:2px solid var(--border2);border-right:none;border-radius:18px 18px 0 0;z-index:3000}
+  #sidebar.open{transform:translateY(0)}
+  #sb-toggle{display:none}
+  #right-panel{display:none}
+  #minimap-wrap{display:none}
+  #statusbar{padding:0 10px;gap:8px;font-size:9px}
+  #topbar{padding:0 10px;gap:8px}
+  #search-wrap{max-width:none}
+  #topbar-right .tb-btn:not(#btn-route){display:none}
+  #topbar-right .tb-btn-icon{display:none}
+  #topbar-right #btn-route{display:flex}
+  #mobile-nav{display:flex}
+  #mobile-sb-btn{display:flex}
+  #timeline{left:0;right:0}
+  #ctx-menu{font-size:14px}
+  .ctx-item{padding:13px 16px}
+}
+#mobile-nav{display:none;position:fixed;bottom:var(--statusbar-h);left:0;right:0;z-index:2500;background:rgba(8,8,16,0.95);border-top:1px solid var(--border);padding:8px 14px;gap:6px;justify-content:space-around;backdrop-filter:blur(16px)}
+.mob-btn{display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:6px 10px;border-radius:8px;transition:.15s;color:var(--muted);font-size:9px;font-weight:600;letter-spacing:.5px;min-width:50px}
+.mob-btn:hover,.mob-btn.on{color:var(--accent);background:rgba(0,255,179,.06)}
+.mob-btn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#mobile-sb-btn{display:none;position:fixed;bottom:calc(var(--statusbar-h) + 70px);right:14px;z-index:2600;width:48px;height:48px;border-radius:50%;background:var(--accent);border:none;cursor:pointer;align-items:center;justify-content:center;font-size:20px;box-shadow:0 4px 20px rgba(0,255,179,.4);color:var(--ink);font-weight:700}
+
+/* LRM overrides */
+.leaflet-routing-container{display:none!important}
+.leaflet-routing-alt{display:none!important}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div id="topbar">
+  <div id="logo" onclick="resetView()">
+    <div id="logo-mark">🗺️</div>
+    <div id="logo-text">
+      <div id="logo-name">DetshMaps</div>
+      <div id="logo-tagline">Global Navigation</div>
+    </div>
+  </div>
+
+  <div id="search-wrap">
+    <input id="search-box" placeholder="Adres, sokak, mahalle, kapı no ara..." autocomplete="off" autocorrect="off" spellcheck="false"/>
+    <button id="search-btn" onclick="doSearch()" aria-label="Ara">
+      <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" fill="none" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    </button>
+    <div id="search-spinner">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+    </div>
+    <div id="search-results"></div>
+  </div>
+
+  <div id="topbar-right">
+    <button class="tb-btn" onclick="toggleMode('route')" id="btn-route">
+      <svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><polyline points="17 3 22 3 22 8"/></svg>
+      ROTA
+    </button>
+    <button class="tb-btn" onclick="toggleMode('measure')" id="btn-measure">
+      <svg viewBox="0 0 24 24"><path d="M2 12h20M17 8l5 4-5 4M7 8L2 12l5 4"/></svg>
+      ÖLÇÜM
+    </button>
+    <button class="tb-btn" onclick="toggleTraffic()" id="btn-traffic">
+      <svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><circle cx="12" cy="7" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="17" r="1.5" fill="currentColor"/></svg>
+      TRAFİK
+    </button>
+    <button class="tb-btn" onclick="toggleTimeline()" id="btn-timeline">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      ZAMAN
+    </button>
+    <div class="tb-btn-icon" onclick="shareView()" title="Paylaş">
+      <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+    </div>
+    <div class="tb-btn-icon" onclick="toggleFullscreen()" title="Tam Ekran">
+      <svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+    </div>
+    <button id="mobile-sb-btn" onclick="toggleMobileSidebar()">☰</button>
+  </div>
+</div>
+
+<!-- TIMELINE -->
+<div id="timeline">
+  <span style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;color:var(--muted2);font-weight:700;flex-shrink:0">SAAT</span>
+  <input type="range" id="timeline-slider" min="0" max="23" value="12" oninput="updateTimeline(this.value)"/>
+  <span id="timeline-label" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--accent);min-width:42px;text-align:right">12:00</span>
+  <span id="timeline-desc" style="font-size:10px;color:var(--muted2)">Öğleden Sonra</span>
+  <button onclick="toggleTimeline()" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:12px;margin-left:4px">✕</button>
+</div>
+
+<!-- SIDEBAR TOGGLE -->
+<div id="sb-toggle" class="sh" onclick="toggleSidebar()">◀</div>
+
+<!-- LEFT SIDEBAR -->
+<div id="sidebar">
+
+  <!-- KATMANLAR -->
+  <div class="s-section">
+    <div class="s-label">Katmanlar</div>
+    <div class="layer-grid">
+      <div class="layer-card active" id="lc-street" onclick="setLayer('street')"><span class="layer-icon">🗺️</span>Sokak</div>
+      <div class="layer-card" id="lc-satellite" onclick="setLayer('satellite')"><span class="layer-icon">🛰️</span>Uydu</div>
+      <div class="layer-card" id="lc-terrain" onclick="setLayer('terrain')"><span class="layer-icon">🏔️</span>Arazi</div>
+      <div class="layer-card" id="lc-dark" onclick="setLayer('dark')"><span class="layer-icon">🌑</span>Gece</div>
+      <div class="layer-card" id="lc-topo" onclick="setLayer('topo')"><span class="layer-icon">🌊</span>Topo</div>
+      <div class="layer-card" id="lc-cycle" onclick="setLayer('cycle')"><span class="layer-icon">🚴</span>Bisiklet</div>
+    </div>
+  </div>
+
+  <!-- POI FİLTRE -->
+  <div class="s-section">
+    <div class="s-label">POI Filtre</div>
+    <div class="poi-list" id="poi-list"></div>
+  </div>
+
+  <!-- ROTA -->
+  <div class="s-section">
+    <div class="s-label">Rota Planla</div>
+    <div id="route-panel">
+      <div class="route-input-row">
+        <div class="route-dot" style="background:var(--accent3)"></div>
+        <input id="ri-from" placeholder="Başlangıç adresi veya yer adı"/>
+        <div style="cursor:pointer;color:var(--muted);font-size:11px" onclick="useMyLocationAsFrom()" title="Konumumu kullan">📍</div>
+      </div>
+      <div id="waypoint-list"></div>
+      <div class="route-input-row">
+        <div class="route-dot" style="background:var(--accent2)"></div>
+        <input id="ri-to" placeholder="Bitiş adresi veya yer adı"/>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:2px">
+        <span style="font-size:10px;color:var(--muted2);cursor:pointer" onclick="addWaypoint()">+ Ara nokta ekle</span>
+        <span style="font-size:10px;color:var(--muted2);cursor:pointer" onclick="swapRoute()">⇅ Tersine çevir</span>
+      </div>
+      <div class="route-mode-btns">
+        <div class="rm-btn active" id="rm-car" onclick="setRouteMode('car')"><span>🚗</span>Araç</div>
+        <div class="rm-btn" id="rm-walk" onclick="setRouteMode('walk')"><span>🚶</span>Yürüyüş</div>
+        <div class="rm-btn" id="rm-bike" onclick="setRouteMode('bike')"><span>🚴</span>Bisiklet</div>
+        <div class="rm-btn" id="rm-fly" onclick="setRouteMode('fly')"><span>✈️</span>Kuş uçuşu</div>
+      </div>
+      <button id="route-go" onclick="calcRoute()">🗺️ Rota Hesapla</button>
+      <div id="route-loading"><span class="dot-anim">Rota hesaplanıyor<span>.</span><span>.</span><span>.</span></span></div>
+      <div id="route-result">
+        <div class="rr-header">
+          <div>
+            <div class="rr-dist" id="rr-dist">—</div>
+            <div class="rr-time" id="rr-time">—</div>
+          </div>
+          <div class="rr-mode-badge" id="rr-mode-icon">🚗</div>
+        </div>
+        <div class="rr-via" id="rr-via"></div>
+        <div class="rr-steps" id="rr-steps"></div>
+        <span class="rr-clear" onclick="clearRoute()">✕ Rotayı temizle</span>
+      </div>
+    </div>
+    <div id="measure-result">
+      <div id="measure-info" style="display:flex;align-items:center;gap:8px"><span style="font-size:16px">📏</span><span>Haritaya iki nokta tıklayın</span></div>
+    </div>
+  </div>
+
+  <!-- HAVA DURUMU -->
+  <div class="s-section">
+    <div class="s-label">Hava Durumu</div>
+    <div id="weather-card" onclick="refreshWeather()">
+      <div class="wx-row">
+        <div>
+          <div class="wx-temp" id="wx-temp">—°</div>
+          <div class="wx-feels" id="wx-feels">Hissedilen: —°</div>
+        </div>
+        <div class="wx-emoji" id="wx-icon">🌍</div>
+      </div>
+      <div class="wx-city" id="wx-city">Konum seçin</div>
+      <div class="wx-desc" id="wx-desc">Haritaya tıklayın</div>
+      <div class="wx-details">
+        <div class="wx-detail">💧 <span id="wx-humid">—</span></div>
+        <div class="wx-detail">💨 <span id="wx-wind">—</span></div>
+        <div class="wx-detail">👁️ <span id="wx-vis">—</span></div>
+        <div class="wx-detail">🧭 <span id="wx-pres">—</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DÜNYA ŞEHİRLERİ -->
+  <div class="s-section">
+    <div class="s-label">Dünya Şehirleri</div>
+    <input id="city-search" placeholder="Şehir ara..." style="width:100%;background:var(--glassl);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:11px;color:var(--text);outline:none;margin-bottom:6px;font-family:'Space Grotesk',sans-serif" oninput="filterCities(this.value)"/>
+    <div id="city-panel"></div>
+  </div>
+
+  <!-- İSTATİSTİK -->
+  <div class="s-section">
+    <div class="s-label">İstatistik</div>
+    <div class="stat-grid">
+      <div class="stat-card"><div class="stat-val" id="stat-markers">0</div><div class="stat-key">Marker</div></div>
+      <div class="stat-card"><div class="stat-val" id="stat-zoom">13</div><div class="stat-key">Zoom</div></div>
+      <div class="stat-card"><div class="stat-val" id="stat-dist">0</div><div class="stat-key">km</div></div>
+      <div class="stat-card"><div class="stat-val" id="stat-layer">Sokak</div><div class="stat-key">Katman</div></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- MAP -->
+<div id="map"></div>
+
+<!-- RIGHT PANEL -->
+<div id="right-panel">
+  <div class="r-btn" onclick="map.zoomIn()"><div class="r-tip">Yakınlaştır (+)</div><svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div>
+  <div class="r-btn" onclick="map.zoomOut()"><div class="r-tip">Uzaklaştır (-)</div><svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg></div>
+  <div class="r-divider"></div>
+  <div class="r-btn" onclick="locateMe()" id="btn-locate"><div class="r-tip">Konumum (L)</div><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></div>
+  <div class="r-btn" onclick="resetView()"><div class="r-tip">Dünya görünümü</div><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
+  <div class="r-divider"></div>
+  <div class="r-btn" onclick="addCustomMarker()" id="btn-pin"><div class="r-tip">Marker ekle (P)</div><svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
+  <div class="r-btn" onclick="fitAllMarkers()"><div class="r-tip">Tümünü göster</div><svg viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></div>
+  <div class="r-btn on" onclick="toggleMinimap()" id="btn-minimap"><div class="r-tip">Minimap (M)</div><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="8" y="8" width="8" height="8"/></svg></div>
+  <div class="r-divider"></div>
+  <div class="r-btn" onclick="exportKML()"><div class="r-tip">KML Dışa aktar</div><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>
+  <div class="r-btn" onclick="clearAllMarkers()"><div class="r-tip">Tümünü temizle</div><svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></div>
+</div>
+
+<!-- MINIMAP -->
+<div id="minimap-wrap">
+  <div id="minimap-label">GENEL GÖRÜNÜM</div>
+  <div id="minimap-cross"></div>
+  <div id="minimap"></div>
+</div>
+
+<!-- STATUSBAR -->
+<div id="statusbar">
+  <div class="sb-item"><div class="sb-dot"></div><span style="font-weight:700;color:var(--accent);letter-spacing:1px">CANLI</span></div>
+  <div class="sb-item" id="coords-live">41.0082° K · 28.9784° D</div>
+  <div class="sb-item" id="zoom-live">Z:13</div>
+  <div class="sb-item" id="heading-live">↑ K</div>
+  <div class="sb-item" id="time-live"></div>
+  <div id="scale-bar">
+    <div id="scale-line"></div>
+    <span id="scale-txt">—</span>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<!-- CONTEXT MENU -->
+<div id="ctx-menu">
+  <div class="ctx-item" onclick="ctxRouteFrom()"><span class="ctx-icon">🔵</span>Başlangıç noktası yap</div>
+  <div class="ctx-item" onclick="ctxRouteTo()"><span class="ctx-icon">🔴</span>Bitiş noktası yap</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item" onclick="ctxAddMarker()"><span class="ctx-icon">📌</span>Buraya marker ekle</div>
+  <div class="ctx-item" onclick="ctxMeasureFrom()"><span class="ctx-icon">📏</span>Buradan ölç</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item" onclick="ctxCopyCoords()"><span class="ctx-icon">📋</span>Koordinatları kopyala</div>
+  <div class="ctx-item" onclick="ctxOpenStreetView()"><span class="ctx-icon">🌐</span>Street View aç</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item" onclick="ctxWhatIsHere()"><span class="ctx-icon">🔍</span>Burası nere?</div>
+</div>
+
+<!-- MOBILE NAV -->
+<div id="mobile-nav">
+  <div class="mob-btn" onclick="locateMe()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>KONUM</div>
+  <div class="mob-btn" onclick="toggleMode('route')" id="mob-route"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><polyline points="17 3 22 3 22 8"/></svg>ROTA</div>
+  <div class="mob-btn" onclick="toggleLayerMob()"><svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>KATMAN</div>
+  <div class="mob-btn" onclick="toggleTraffic()"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><circle cx="12" cy="7" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="17" r="1.5" fill="currentColor"/></svg>TRAFİK</div>
+  <div class="mob-btn" onclick="resetView()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>DÜNYA</div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════
+// DetshMaps v2.0 — Full Global Map Application
+// ═══════════════════════════════════════════════════════
+
+const isMobile = window.innerWidth <= 768;
+
+// ── INIT MAP ──
+const map = L.map('map',{
+  zoomControl:false,
+  attributionControl:false,
+  preferCanvas:true,
+  wheelDebounceTime:40,
+}).setView([20,10],3);
+
+const minimap_inst = L.map('minimap',{
+  zoomControl:false,attributionControl:false,
+  dragging:false,scrollWheelZoom:false,
+  touchZoom:false,doubleClickZoom:false
+}).setView([20,10],1);
+
+// ── TILE LAYERS ──
+const TILES = {
+  street:     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:21,maxNativeZoom:19}),
+  satellite:  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:19}),
+  terrain:    L.tileLayer('https://stamen-tiles-{s}.a.ssl.fastly.net/terrain/{z}/{x}/{y}.png',{maxZoom:18}),
+  dark:       L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:21,maxNativeZoom:19}),
+  topo:       L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17}),
+  cycle:      L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',{maxZoom:20}),
+};
+// Satellite labels overlay
+const SAT_LABELS = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',{maxZoom:21,maxNativeZoom:19,opacity:.85});
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(minimap_inst);
+TILES.street.addTo(map);
+let currentLayer = 'street';
+const layerNames={street:'Sokak',satellite:'Uydu',terrain:'Arazi',dark:'Gece',topo:'Topo',cycle:'Bisiklet'};
+
+function setLayer(name){
+  map.removeLayer(TILES[currentLayer]);
+  if(currentLayer==='satellite') map.removeLayer(SAT_LABELS);
+  TILES[name].addTo(map);
+  if(name==='satellite') SAT_LABELS.addTo(map);
+  currentLayer=name;
+  document.querySelectorAll('.layer-card').forEach(c=>c.classList.remove('active'));
+  document.getElementById('lc-'+name).classList.add('active');
+  document.getElementById('stat-layer').textContent=layerNames[name];
+  toast('Katman: '+layerNames[name]);
+}
+
+// ── WORLD CITIES (50+) ──
+const WORLD_CITIES = [
+  {name:'İstanbul',country:'Türkiye',flag:'🇹🇷',lat:41.0082,lng:28.9784,tz:'+3',pop:'15M'},
+  {name:'Ankara',country:'Türkiye',flag:'🇹🇷',lat:39.9334,lng:32.8597,tz:'+3',pop:'5.7M'},
+  {name:'İzmir',country:'Türkiye',flag:'🇹🇷',lat:38.4192,lng:27.1287,tz:'+3',pop:'4.4M'},
+  {name:'Bursa',country:'Türkiye',flag:'🇹🇷',lat:40.1885,lng:29.0610,tz:'+3',pop:'3.1M'},
+  {name:'Antalya',country:'Türkiye',flag:'🇹🇷',lat:36.8841,lng:30.7056,tz:'+3',pop:'2.5M'},
+  {name:'Tokyo',country:'Japonya',flag:'🇯🇵',lat:35.6762,lng:139.6503,tz:'+9',pop:'14M'},
+  {name:'New York',country:'ABD',flag:'🇺🇸',lat:40.7128,lng:-74.0060,tz:'-5',pop:'8.3M'},
+  {name:'Los Angeles',country:'ABD',flag:'🇺🇸',lat:34.0522,lng:-118.2437,tz:'-8',pop:'4M'},
+  {name:'Chicago',country:'ABD',flag:'🇺🇸',lat:41.8781,lng:-87.6298,tz:'-6',pop:'2.7M'},
+  {name:'London',country:'İngiltere',flag:'🇬🇧',lat:51.5074,lng:-0.1278,tz:'+0',pop:'9M'},
+  {name:'Paris',country:'Fransa',flag:'🇫🇷',lat:48.8566,lng:2.3522,tz:'+1',pop:'2.2M'},
+  {name:'Dubai',country:'BAE',flag:'🇦🇪',lat:25.2048,lng:55.2708,tz:'+4',pop:'3.4M'},
+  {name:'Sydney',country:'Avustralya',flag:'🇦🇺',lat:-33.8688,lng:151.2093,tz:'+11',pop:'5.3M'},
+  {name:'São Paulo',country:'Brezilya',flag:'🇧🇷',lat:-23.5505,lng:-46.6333,tz:'-3',pop:'22M'},
+  {name:'Mumbai',country:'Hindistan',flag:'🇮🇳',lat:19.0760,lng:72.8777,tz:'+5.5',pop:'20M'},
+  {name:'Kahire',country:'Mısır',flag:'🇪🇬',lat:30.0444,lng:31.2357,tz:'+2',pop:'21M'},
+  {name:'Moskova',country:'Rusya',flag:'🇷🇺',lat:55.7558,lng:37.6173,tz:'+3',pop:'12M'},
+  {name:'Pekin',country:'Çin',flag:'🇨🇳',lat:39.9042,lng:116.4074,tz:'+8',pop:'21M'},
+  {name:'Şanghay',country:'Çin',flag:'🇨🇳',lat:31.2304,lng:121.4737,tz:'+8',pop:'26M'},
+  {name:'Mexico City',country:'Meksika',flag:'🇲🇽',lat:19.4326,lng:-99.1332,tz:'-6',pop:'22M'},
+  {name:'Lagos',country:'Nijerya',flag:'🇳🇬',lat:6.5244,lng:3.3792,tz:'+1',pop:'15M'},
+  {name:'Buenos Aires',country:'Arjantin',flag:'🇦🇷',lat:-34.6037,lng:-58.3816,tz:'-3',pop:'15M'},
+  {name:'Seoul',country:'G.Kore',flag:'🇰🇷',lat:37.5665,lng:126.9780,tz:'+9',pop:'10M'},
+  {name:'Berlin',country:'Almanya',flag:'🇩🇪',lat:52.5200,lng:13.4050,tz:'+1',pop:'3.7M'},
+  {name:'Roma',country:'İtalya',flag:'🇮🇹',lat:41.9028,lng:12.4964,tz:'+1',pop:'2.9M'},
+  {name:'Amsterdam',country:'Hollanda',flag:'🇳🇱',lat:52.3676,lng:4.9041,tz:'+1',pop:'0.9M'},
+  {name:'Singapur',country:'Singapur',flag:'🇸🇬',lat:1.3521,lng:103.8198,tz:'+8',pop:'5.8M'},
+  {name:'Bangkok',country:'Tayland',flag:'🇹🇭',lat:13.7563,lng:100.5018,tz:'+7',pop:'10M'},
+  {name:'Jakarta',country:'Endonezya',flag:'🇮🇩',lat:-6.2088,lng:106.8456,tz:'+7',pop:'10.7M'},
+  {name:'Karachi',country:'Pakistan',flag:'🇵🇰',lat:24.8607,lng:67.0011,tz:'+5',pop:'16M'},
+  {name:'Dhaka',country:'Bangladeş',flag:'🇧🇩',lat:23.8103,lng:90.4125,tz:'+6',pop:'21M'},
+  {name:'Kinshasa',country:'Kongo',flag:'🇨🇩',lat:-4.3317,lng:15.3139,tz:'+1',pop:'14M'},
+  {name:'Lima',country:'Peru',flag:'🇵🇪',lat:-12.0464,lng:-77.0428,tz:'-5',pop:'11M'},
+  {name:'Bogota',country:'Kolombiya',flag:'🇨🇴',lat:4.7110,lng:-74.0721,tz:'-5',pop:'8M'},
+  {name:'Madrid',country:'İspanya',flag:'🇪🇸',lat:40.4168,lng:-3.7038,tz:'+1',pop:'3.3M'},
+  {name:'Barcelona',country:'İspanya',flag:'🇪🇸',lat:41.3851,lng:2.1734,tz:'+1',pop:'1.6M'},
+  {name:'Toronto',country:'Kanada',flag:'🇨🇦',lat:43.6532,lng:-79.3832,tz:'-5',pop:'2.9M'},
+  {name:'Melbourne',country:'Avustralya',flag:'🇦🇺',lat:-37.8136,lng:144.9631,tz:'+11',pop:'5M'},
+  {name:'Nairobi',country:'Kenya',flag:'🇰🇪',lat:-1.2921,lng:36.8219,tz:'+3',pop:'4.6M'},
+  {name:'Johannesburg',country:'G.Afrika',flag:'🇿🇦',lat:-26.2041,lng:28.0473,tz:'+2',pop:'5.6M'},
+  {name:'Cape Town',country:'G.Afrika',flag:'🇿🇦',lat:-33.9249,lng:18.4241,tz:'+2',pop:'4.6M'},
+  {name:'Riyadh',country:'S.Arabistan',flag:'🇸🇦',lat:24.7136,lng:46.6753,tz:'+3',pop:'7.5M'},
+  {name:'Tahran',country:'İran',flag:'🇮🇷',lat:35.6892,lng:51.3890,tz:'+3.5',pop:'9M'},
+  {name:'Bağdat',country:'Irak',flag:'🇮🇶',lat:33.3152,lng:44.3661,tz:'+3',pop:'7.5M'},
+  {name:'Tel Aviv',country:'İsrail',flag:'🇮🇱',lat:32.0853,lng:34.7818,tz:'+2',pop:'1.4M'},
+  {name:'Viyana',country:'Avusturya',flag:'🇦🇹',lat:48.2082,lng:16.3738,tz:'+1',pop:'1.9M'},
+  {name:'Varşova',country:'Polonya',flag:'🇵🇱',lat:52.2297,lng:21.0122,tz:'+1',pop:'1.8M'},
+  {name:'Stockholm',country:'İsveç',flag:'🇸🇪',lat:59.3293,lng:18.0686,tz:'+1',pop:'0.97M'},
+  {name:'Oslo',country:'Norveç',flag:'🇳🇴',lat:59.9139,lng:10.7522,tz:'+1',pop:'0.7M'},
+  {name:'Kopenhag',country:'Danimarka',flag:'🇩🇰',lat:55.6761,lng:12.5683,tz:'+1',pop:'0.8M'},
+];
+
+// Build city panel
+const cityPanel=document.getElementById('city-panel');
+let cityElems=[];
+WORLD_CITIES.forEach(c=>{
+  const el=document.createElement('div');
+  el.className='city-item';
+  el.innerHTML=`<span class="city-flag">${c.flag}</span><div class="city-info"><div class="city-name">${c.name}</div><div class="city-sub">${c.country} · ${c.pop}</div></div><span class="city-tz">${c.tz}</span>`;
+  el.onclick=()=>{
+    map.flyTo([c.lat,c.lng],12,{duration:1.5});
+    updateWeather(c.name,c.lat,c.lng);
+    toast(`${c.flag} ${c.name}\'a gidiliyor`);
+    if(isMobile) toggleMobileSidebar();
+  };
+  cityPanel.appendChild(el);
+  cityElems.push({el,name:c.name.toLowerCase()});
+});
+function filterCities(q){
+  q=q.toLowerCase();
+  cityElems.forEach(({el,name})=>{el.style.display=(!q||name.includes(q))?'flex':'none';});
+}
+
+// ── POI DATA ──
+const POIS = {
+  restaurant:{label:'Restoranlar',color:'#ff4d6d',emoji:'🍽️',data:[
+    {n:'Pandeli',lat:41.0166,lng:28.9707,d:'Tarihi Türk mutfağı · 1901',addr:'Mısır Çarşısı, No:1, Eminönü'},
+    {n:'Mikla',lat:41.0338,lng:28.9778,d:'Panoramik şehir manzarası · Rooftop',addr:'Meşrutiyet Cad. 15, Beyoğlu'},
+    {n:'Çiya Sofrası',lat:41.0050,lng:29.0140,d:'Kadıköy – Anadolu mutfağı',addr:'Güneşlibahçe Sk. 43, Kadıköy'},
+    {n:'Hamdi',lat:41.0168,lng:28.9700,d:'Eminönü efsanesi · 1969',addr:'Kalçın Sk. 17, Eminönü'},
+    {n:'Nusret',lat:41.0363,lng:28.9862,d:'Taksim – Ünlü et restoranı',addr:'Siraselviler Cad., Taksim'},
+    {n:'Karaköy Güllüoğlu',lat:41.0236,lng:28.9766,d:'Tarihi baklavalı – 1871',addr:'Rıhtım Cad. 3/A, Karaköy'},
+    {n:'Tarihi Sultanahmet Köftecisi',lat:41.0060,lng:28.9753,d:'Köfte efsanesi · 1920',addr:'Divan Yolu Cad. 12, Sultanahmet'},
+  ]},
+  cafe:{label:'Kafeler',color:'#c77dff',emoji:'☕',data:[
+    {n:'Mandabatmaz',lat:41.0310,lng:28.9736,d:'Efsane Türk kahvesi',addr:'Olivia Geçidi 1, Beyoğlu'},
+    {n:'Kronotrop',lat:41.0358,lng:28.9850,d:'Spesyalite kahve',addr:'Taksim'},
+    {n:'Bosphorus Coffee',lat:41.0482,lng:29.0058,d:'Boğaz manzaralı kafe',addr:'Ortaköy'},
+    {n:'Walter\'s Coffee',lat:41.0330,lng:28.9780,d:'Breaking Bad temalı',addr:'Asmalımescit, Beyoğlu'},
+    {n:'MOC Coffee',lat:41.0300,lng:28.9760,d:'Spesyalite ve Third Wave',addr:'Karaköy'},
+  ]},
+  hotel:{label:'Oteller',color:'#4d9fff',emoji:'🏨',data:[
+    {n:'Four Seasons Bosphorus',lat:41.0476,lng:29.0058,d:'5★ Boğaz kenarı · Lüks',addr:'Çırağan Cad. 28, Beşiktaş'},
+    {n:'Çırağan Palace Kempinski',lat:41.0481,lng:29.0105,d:'Osmanlı sarayı oteli · 5★',addr:'Çırağan Cad. 32, Beşiktaş'},
+    {n:'Soho House Istanbul',lat:41.0290,lng:28.9790,d:'Bohem lüks · Üyeye özel',addr:'Evliya Çelebi Cad., Beyoğlu'},
+    {n:'Shangri-La Bosphorus',lat:41.0360,lng:28.9900,d:'5★ · Boğaz manzarası',addr:'Hayrettin İskelesi Sk. 1, Beşiktaş'},
+    {n:'The Marmara Pera',lat:41.0313,lng:28.9731,d:'Tarihi Pera oteli · 4★',addr:'Meşrutiyet Cad. 117, Beyoğlu'},
+  ]},
+  museum:{label:'Müzeler',color:'#ffd23f',emoji:'🏛️',data:[
+    {n:'Ayasofya',lat:41.0086,lng:28.9802,d:'537 AD Bizans başyapıtı · UNESCO',addr:'Sultan Ahmet, Fatih'},
+    {n:'Topkapı Sarayı',lat:41.0115,lng:28.9834,d:'Osmanlı İmparatorluğu · 1478',addr:'Babıhümayun Cad., Fatih'},
+    {n:'İstanbul Modern',lat:41.0254,lng:28.9804,d:'Çağdaş sanat müzesi',addr:'Meclis-i Mebusan Cad., Galata'},
+    {n:'Arkeoloji Müzesi',lat:41.0109,lng:28.9810,d:'Antik eserler · 1881',addr:'Osman Hamdi Bey Yokuşu, Fatih'},
+    {n:'Kapalıçarşı',lat:41.0106,lng:28.9681,d:'1461 tarihi çarşı · 4000 dükkan',addr:'Beyazıt, Fatih'},
+    {n:'Dolmabahçe Sarayı',lat:41.0390,lng:29.0000,d:'Osmanlı sarayı · 1856',addr:'Vişnezade Mah., Beşiktaş'},
+    {n:'Küçük Ayasofya Camii',lat:41.0046,lng:28.9733,d:'532 AD · Bizans kilisesi',addr:'Küçük Ayasofya Cad., Fatih'},
+  ]},
+  nature:{label:'Doğa & Park',color:'#00ffb3',emoji:'🌿',data:[
+    {n:'Belgrad Ormanı',lat:41.1724,lng:28.9800,d:'İstanbul\'un akciğeri · 5500 ha',addr:'Sarıyer'},
+    {n:'Yıldız Parkı',lat:41.0530,lng:29.0161,d:'Tarihi saray bahçesi',addr:'Çırağan Cad., Beşiktaş'},
+    {n:'Emirgan Korusu',lat:41.1054,lng:29.0513,d:'Boğaz kıyısı · Lale festivali',addr:'Emirgan, Sarıyer'},
+    {n:'Büyükada',lat:40.8700,lng:29.1200,d:'En büyük Prens Adası',addr:'Adalar'},
+    {n:'Atatürk Arboretumu',lat:41.1680,lng:28.9780,d:'Nadir bitki koleksiyonu',addr:'Bahçeköy, Sarıyer'},
+  ]},
+  transport:{label:'Ulaşım',color:'#ffb347',emoji:'🚌',data:[
+    {n:'İstanbul Havalimanı',lat:41.2753,lng:28.7519,d:'Ana havalimanı · 90M yolcu/yıl',addr:'Arnavutköy'},
+    {n:'SAW – Sabiha Gökçen',lat:40.8986,lng:29.3092,d:'2. havalimanı',addr:'Pendik'},
+    {n:'Sirkeci Garı',lat:41.0167,lng:28.9749,d:'Oryant Ekspres · 1890',addr:'Sirkeci, Fatih'},
+    {n:'Marmaray Sirkeci',lat:41.0161,lng:28.9738,d:'Boğaz altı tüp geçit',addr:'Eminönü'},
+    {n:'Kabataş İskelesi',lat:41.0314,lng:28.9929,d:'Vapur ve Adalar iskelesi',addr:'Kabataş, Beşiktaş'},
+    {n:'Taksim Metro',lat:41.0370,lng:28.9850,d:'M2 hattı · Yenikapı bağlantısı',addr:'İstiklal Cad., Beyoğlu'},
+    {n:'Haydarpaşa Garı',lat:41.0011,lng:29.0042,d:'Tarihi tren garı · 1908',addr:'Haydarpaşa, Kadıköy'},
+  ]},
+  landmark:{label:'Simgeler',color:'#ffd700',emoji:'🗼',data:[
+    {n:'Galata Kulesi',lat:41.0256,lng:28.9742,d:'1348 – Ceneviz kulesi · 62m',addr:'Galata Mahallesi, Beyoğlu'},
+    {n:'15 Temmuz Şehitler Köprüsü',lat:41.0460,lng:29.0343,d:'1973 · İlk Boğaz köprüsü',addr:'Ortaköy–Beylerbeyi'},
+    {n:'Yavuz Sultan Selim Köprüsü',lat:41.1996,lng:29.1192,d:'2016 · Dünyanın en geniş asma köprüsü',addr:'Garipçe–Poyrazköy'},
+    {n:'Kız Kulesi',lat:41.0211,lng:29.0041,d:'İstanbul\'un sembolü · Restorasyon tamamlandı',addr:'Salacak Açıkları, Üsküdar'},
+    {n:'Ortaköy Camii',lat:41.0478,lng:29.0272,d:'Boğaz kenarında · 1853',addr:'Meclis-i Mebusan, Ortaköy'},
+    {n:'Sultanahmet Camii',lat:41.0054,lng:28.9768,d:'Mavi Cami · 1616 · 6 minare',addr:'Sultanahmet Meydanı, Fatih'},
+    {n:'Süleymaniye Camii',lat:41.0160,lng:28.9639,d:'Mimar Sinan · 1557',addr:'Süleymaniye Mah., Fatih'},
+  ]},
+  hospital:{label:'Sağlık',color:'#ff6b6b',emoji:'🏥',data:[
+    {n:'İstanbul Üniversitesi Hastanesi',lat:41.0196,lng:28.9450,d:'Çapa · Öğretim hastanesi',addr:'Çapa, Fatih'},
+    {n:'Marmara Üniversitesi Hastanesi',lat:40.9935,lng:29.0380,d:'Pendik · Eğitim-araştırma',addr:'Maltepe'},
+    {n:'Acıbadem Maslak',lat:41.1064,lng:29.0260,d:'Özel · JCI akreditasyonlu',addr:'Maslak, Sarıyer'},
+    {n:'Florence Nightingale Hastanesi',lat:41.0705,lng:29.0003,d:'Tarihi özel hastane',addr:'Şişli'},
+  ]},
+  school:{label:'Eğitim',color:'#4fc3f7',emoji:'🎓',data:[
+    {n:'İTÜ – İstanbul Teknik Üniversitesi',lat:41.1033,lng:29.0220,d:'1773 kuruldu · Maslak kampüsü',addr:'Maslak, Sarıyer'},
+    {n:'Boğaziçi Üniversitesi',lat:41.0843,lng:29.0526,d:'1863 · Güzel kampüs',addr:'Bebek, Beşiktaş'},
+    {n:'İstanbul Üniversitesi',lat:41.0166,lng:28.9604,d:'Beyazıt · 1453 kuruluş',addr:'Beyazıt, Fatih'},
+    {n:'Sabancı Üniversitesi',lat:40.8905,lng:29.3758,d:'Tuzla kampüsü',addr:'Tuzla'},
+    {n:'Galatasaray Üniversitesi',lat:41.0725,lng:29.0471,d:'1992 · Çırağan Sarayı içinde',addr:'Ortaköy, Beşiktaş'},
+  ]},
+};
+
+// Build POI rows
+const poiMarkerMap={}, poiActive={};
+const poiListEl=document.getElementById('poi-list');
+Object.entries(POIS).forEach(([key,cat])=>{
+  poiActive[key]=false;
+  poiMarkerMap[key]=[];
+  const row=document.createElement('div');
+  row.className='poi-row';
+  row.id='poi-row-'+key;
+  row.innerHTML=`<div class="poi-dot" style="background:${cat.color}"></div><span>${cat.emoji} ${cat.label}</span><span class="poi-count">${cat.data.length}</span><div class="poi-toggle" id="pt-${key}"></div>`;
+  row.onclick=()=>togglePOI(key);
+  poiListEl.appendChild(row);
+});
+
+function makePOIIcon(cat){
+  return L.divIcon({
+    html:`<div style="width:36px;height:36px;border-radius:50%;background:${cat.color};display:flex;align-items:center;justify-content:center;font-size:16px;border:2px solid rgba(255,255,255,.2);box-shadow:0 4px 16px rgba(0,0,0,.5),0 0 0 4px ${cat.color}20;cursor:pointer">${cat.emoji}</div>`,
+    className:'',iconSize:[36,36],iconAnchor:[18,18]
+  });
+}
+function togglePOI(key){
+  poiActive[key]=!poiActive[key];
+  const cat=POIS[key];
+  document.getElementById('pt-'+key).classList.toggle('on',poiActive[key]);
+  document.getElementById('poi-row-'+key).classList.toggle('on',poiActive[key]);
+  if(poiActive[key]){
+    poiMarkerMap[key]=cat.data.map(p=>{
+      const m=L.marker([p.lat,p.lng],{icon:makePOIIcon(cat)}).addTo(map);
+      m.bindPopup(`<div class="pop-name">${cat.emoji} ${p.n}</div>${p.addr?`<div class="pop-addr">📍 ${p.addr}</div>`:''}<div class="pop-desc">${p.d}</div><div class="pop-coords">${p.lat.toFixed(5)}° K, ${p.lng.toFixed(5)}° D</div><div class="pop-actions"><span class="pop-action" onclick="setRouteToFromPopup(${p.lat},${p.lng},'${p.n}')">🗺 Rota</span><span class="pop-action" onclick="copyToClip('${p.lat.toFixed(5)},${p.lng.toFixed(5)}')">📋 Kopyala</span></div><span class="pop-tag" style="background:${cat.color}20;color:${cat.color}">${cat.label}</span>`);
+      return m;
+    });
+    updateStats();toast(`${cat.emoji} ${cat.label} (${cat.data.length})`);
+  } else {
+    poiMarkerMap[key].forEach(m=>map.removeLayer(m));
+    poiMarkerMap[key]=[];updateStats();
+  }
+}
+
+// ── NOMINATIM GEOCODING (Real Global Search) ──
+let searchTimeout=null, geocodeCache={};
+
+async function nominatimSearch(q){
+  if(geocodeCache[q]) return geocodeCache[q];
+  const url=`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=8&addressdetails=1&accept-language=tr,en`;
+  try{
+    const r=await fetch(url,{headers:{'Accept-Language':'tr,en'}});
+    const data=await r.json();
+    geocodeCache[q]=data;
+    return data;
+  }catch(e){return [];}
+}
+
+async function nominatimReverse(lat,lng){
+  const url=`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1&zoom=18&accept-language=tr,en`;
+  try{
+    const r=await fetch(url);
+    return await r.json();
+  }catch(e){return null;}
+}
+
+function formatAddress(item){
+  const a=item.address||{};
+  const parts=[];
+  if(a.house_number&&a.road) parts.push(a.road+' No:'+a.house_number);
+  else if(a.road) parts.push(a.road);
+  if(a.suburb||a.neighbourhood) parts.push(a.suburb||a.neighbourhood);
+  if(a.district||a.city_district) parts.push(a.district||a.city_district);
+  if(a.city||a.town||a.village) parts.push(a.city||a.town||a.village);
+  if(a.country) parts.push(a.country);
+  return parts.join(', ');
+}
+
+function getTypeLabel(item){
+  const t={amenity:'Tesis',road:'Yol',building:'Bina',postcode:'Posta Kodu',city:'Şehir',town:'Kasaba',village:'Köy',suburb:'Mahalle',neighbourhood:'Semt',house:'Ev/Kapı',place:'Yer',tourism:'Turizm',shop:'Dükkan',highway:'Yol',administrative:'İdari'};
+  return t[item.type]||t[item.class]||item.type||item.class||'Yer';
+}
+
+const sBox=document.getElementById('search-box');
+const sRes=document.getElementById('search-results');
+const spinner=document.getElementById('search-spinner');
+const searchBtn=document.getElementById('search-btn');
+
+sBox.addEventListener('input',()=>{
+  const q=sBox.value.trim();
+  if(!q||q.length<2){sRes.style.display='none';return;}
+  clearTimeout(searchTimeout);
+  searchTimeout=setTimeout(()=>liveSearch(q),350);
+});
+
+async function liveSearch(q){
+  searchBtn.style.display='none';
+  spinner.classList.add('show');
+  const results=await nominatimSearch(q);
+  spinner.classList.remove('show');
+  searchBtn.style.display='';
+  if(!results.length){sRes.innerHTML='<div class="sr-item" style="color:var(--muted);justify-content:center;font-size:11px">Sonuç bulunamadı</div>';sRes.style.display='block';return;}
+  sRes.innerHTML=results.map(r=>{
+    const addr=formatAddress(r);
+    const typeL=getTypeLabel(r);
+    return `<div class="sr-item" onclick="flyToResult(${r.lat},${r.lon},${r.importance||0.5},'${escHTML(r.display_name)}','${escHTML(addr)}')">
+      <span class="sr-icon">📍</span>
+      <div style="flex:1;min-width:0">
+        <div class="sr-main">${escHTML(r.display_name.split(',').slice(0,2).join(','))}<span class="sr-badge">${typeL}</span></div>
+        <div class="sr-sub">${escHTML(addr)}</div>
+      </div>
+    </div>`;
+  }).join('');
+  sRes.style.display='block';
+}
+
+function escHTML(s){return String(s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));}
+
+let searchMarker=null;
+function flyToResult(lat,lng,imp,name,addr){
+  const zoom=imp>0.6?16:imp>0.4?14:imp>0.2?12:11;
+  map.flyTo([lat,lng],zoom,{duration:1.3});
+  if(searchMarker) map.removeLayer(searchMarker);
+  searchMarker=L.marker([lat,lng],{icon:makeCustomIcon('#00ffb3','⭐',32)}).addTo(map)
+    .bindPopup(`<div class="pop-name">⭐ ${name.split(',').slice(0,2).join(',')}</div>${addr?`<div class="pop-addr">📍 ${addr}</div>`:''}<div class="pop-coords">${parseFloat(lat).toFixed(6)}° K, ${parseFloat(lng).toFixed(6)}° D</div>`).openPopup();
+  sBox.value=name.split(',').slice(0,2).join(',');
+  sRes.style.display='none';
+  updateStats();
+}
+async function doSearch(){
+  const q=sBox.value.trim();
+  if(!q) return;
+  const results=await nominatimSearch(q);
+  if(results[0]) flyToResult(results[0].lat,results[0].lon,results[0].importance||0.5,results[0].display_name,formatAddress(results[0]));
+  else toast('Adres bulunamadı');
+}
+sBox.addEventListener('keydown',e=>{if(e.key==='Enter'){doSearch();}if(e.key==='Escape')sRes.style.display='none';});
+document.addEventListener('click',e=>{if(!e.target.closest('#search-wrap'))sRes.style.display='none';});
+
+// ── CUSTOM ICON ──
+function makeCustomIcon(color,emoji='📍',size=36){
+  return L.divIcon({
+    html:`<div style="width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${color};display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(0,0,0,.5),0 0 0 3px ${color}30;border:2px solid rgba(255,255,255,.25)"><span style="transform:rotate(45deg);font-size:${Math.round(size*.4)}px">${emoji}</span></div>`,
+    className:'',iconSize:[size,size],iconAnchor:[size/2,size]
+  });
+}
+
+// ── ROUTING (OSRM + Real Routing Machine) ──
+let routeControl=null, routeMarkers=[], routeMode='car';
+const modeEmoji={car:'🚗',walk:'🚶',bike:'🚴',fly:'✈️'};
+const modeColors={car:'#4d9fff',walk:'#00ffb3',bike:'#ffd23f',fly:'#ff4d6d'};
+const modeSpeed={car:50,walk:5,bike:18,fly:850};
+
+function setRouteMode(m){
+  routeMode=m;
+  document.querySelectorAll('.rm-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('rm-'+m).classList.add('active');
+}
+
+async function geocodeForRoute(q){
+  const r=await nominatimSearch(q);
+  return r[0]?{lat:parseFloat(r[0].lat),lng:parseFloat(r[0].lon),name:r[0].display_name.split(',').slice(0,2).join(',')}:null;
+}
+
+async function calcRoute(){
+  const fromQ=document.getElementById('ri-from').value.trim();
+  const toQ=document.getElementById('ri-to').value.trim();
+  if(!fromQ||!toQ){toast('Başlangıç ve bitiş noktası girin');return;}
+  const btn=document.getElementById('route-go');
+  btn.disabled=true;
+  document.getElementById('route-loading').style.display='block';
+  document.getElementById('route-result').style.display='none';
+
+  let from,to;
+  try{
+    [from,to]=await Promise.all([geocodeForRoute(fromQ),geocodeForRoute(toQ)]);
+  }catch(e){}
+
+  if(!from||!to){
+    toast('Adres bulunamadı – daha spesifik yazın');
+    btn.disabled=false;
+    document.getElementById('route-loading').style.display='none';
+    return;
+  }
+
+  // Clean old route
+  clearRoute(false);
+
+  if(routeMode==='fly'){
+    // Straight line route
+    const pts=[[from.lat,from.lng],[to.lat,to.lng]];
+    const color=modeColors.fly;
+    routeControl=L.polyline(pts,{color,weight:3,opacity:.85,dashArray:'12,8'}).addTo(map);
+    routeMarkers=[
+      L.marker([from.lat,from.lng],{icon:makeCustomIcon('#4d9fff','🔵',30)}).addTo(map).bindPopup(`<div class="pop-name">🔵 ${from.name}</div>`),
+      L.marker([to.lat,to.lng],{icon:makeCustomIcon('#ff4d6d','🔴',30)}).addTo(map).bindPopup(`<div class="pop-name">🔴 ${to.name}</div>`)
+    ];
+    map.fitBounds(L.polyline(pts).getBounds(),{padding:[60,60]});
+    const dist=haversine(from.lat,from.lng,to.lat,to.lng);
+    const hrs=dist/modeSpeed.fly;
+    const timeStr=formatTime(hrs);
+    showRouteResult(dist,timeStr,'fly',[]);
+  } else {
+    // Real OSRM routing
+    const profile={car:'driving',walk:'foot',bike:'cycling'}[routeMode]||'driving';
+    const url=`https://router.project-osrm.org/route/v1/${profile}/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&steps=true`;
+    try{
+      const resp=await fetch(url);
+      const data=await resp.json();
+      if(data.code==='Ok'&&data.routes[0]){
+        const route=data.routes[0];
+        const coords=route.geometry.coordinates.map(([lng,lat])=>[lat,lng]);
+        routeControl=L.polyline(coords,{color:modeColors[routeMode],weight:5,opacity:.9}).addTo(map);
+        // Animated route head
+        routeMarkers=[
+          L.marker([from.lat,from.lng],{icon:makeCustomIcon('#4d9fff','🔵',30)}).addTo(map).bindPopup(`<div class="pop-name">🔵 Başlangıç<br><small>${from.name}</small></div>`),
+          L.marker([to.lat,to.lng],{icon:makeCustomIcon('#ff4d6d','🔴',30)}).addTo(map).bindPopup(`<div class="pop-name">🔴 Bitiş<br><small>${to.name}</small></div>`)
+        ];
+        map.fitBounds(routeControl.getBounds(),{padding:[70,70]});
+        const distKm=(route.distance/1000);
+        const hrs=route.duration/3600;
+        const steps=[];
+        if(route.legs[0]&&route.legs[0].steps){
+          route.legs[0].steps.slice(0,12).forEach(s=>{
+            const instrMap={turn:'↩',straight:'↑','new name':'↑',depart:'🚀',arrive:'🏁',roundabout:'🔄',fork:'⑂',merge:'⇉','on ramp':'↗','off ramp':'↘','use lane':'→'};
+            const icon=instrMap[s.maneuver?.type]||'→';
+            if(s.name||s.maneuver?.type) steps.push({icon,text:`${s.name||s.maneuver.type} (${(s.distance/1000).toFixed(1)} km)`});
+          });
+        }
+        showRouteResult(distKm.toFixed(1),formatTime(hrs),routeMode,steps);
+      } else {
+        // Fallback straight line
+        const dist=haversine(from.lat,from.lng,to.lat,to.lng);
+        const pts=[[from.lat,from.lng],[to.lat,to.lng]];
+        routeControl=L.polyline(pts,{color:modeColors[routeMode],weight:4,opacity:.8,dashArray:'8,6'}).addTo(map);
+        routeMarkers=[
+          L.marker([from.lat,from.lng],{icon:makeCustomIcon('#4d9fff','🔵',30)}).addTo(map),
+          L.marker([to.lat,to.lng],{icon:makeCustomIcon('#ff4d6d','🔴',30)}).addTo(map)
+        ];
+        map.fitBounds(L.polyline(pts).getBounds(),{padding:[60,60]});
+        showRouteResult(dist,formatTime(dist/modeSpeed[routeMode]),routeMode,[{icon:'⚠️',text:'Gerçek rota hesaplanamadı – düz mesafe gösteriliyor'}]);
+      }
+    }catch(e){
+      toast('Rota servisi hatası');
+      btn.disabled=false;
+      document.getElementById('route-loading').style.display='none';
+      return;
+    }
+  }
+  btn.disabled=false;
+  document.getElementById('route-loading').style.display='none';
+  updateStats();
+}
+
+function showRouteResult(dist,timeStr,mode,steps){
+  document.getElementById('rr-dist').textContent=dist+' km';
+  document.getElementById('rr-time').textContent=`${modeEmoji[mode]} Tahmini süre: ${timeStr}`;
+  document.getElementById('rr-mode-icon').textContent=modeEmoji[mode];
+  const stepsEl=document.getElementById('rr-steps');
+  stepsEl.innerHTML=steps.map(s=>`<div class="rr-step"><span class="rr-step-icon">${s.icon}</span><span>${s.text}</span></div>`).join('');
+  document.getElementById('route-result').style.display='block';
+  document.getElementById('stat-dist').textContent=parseFloat(dist).toFixed(0);
+  toast(`Rota: ${dist} km · ${timeStr}`);
+}
+
+function clearRoute(reset=true){
+  if(routeControl) map.removeLayer(routeControl);
+  routeMarkers.forEach(m=>map.removeLayer(m));
+  routeControl=null; routeMarkers=[];
+  if(reset){
+    document.getElementById('route-result').style.display='none';
+    document.getElementById('ri-from').value='';
+    document.getElementById('ri-to').value='';
+    document.getElementById('stat-dist').textContent='0';
+    updateStats();
+  }
+}
+
+function swapRoute(){
+  const a=document.getElementById('ri-from').value;
+  const b=document.getElementById('ri-to').value;
+  document.getElementById('ri-from').value=b;
+  document.getElementById('ri-to').value=a;
+}
+
+let waypointCount=0;
+function addWaypoint(){
+  if(waypointCount>=3){toast('Maksimum 3 ara nokta');return;}
+  waypointCount++;
+  const wl=document.getElementById('waypoint-list');
+  const d=document.createElement('div');
+  d.className='route-input-row';d.style.marginTop='4px';
+  d.innerHTML=`<div class="route-dot" style="background:var(--accent4)"></div><input placeholder="Ara nokta ${waypointCount}"/><span style="cursor:pointer;color:var(--muted2);font-size:12px" onclick="this.parentElement.remove();waypointCount--">✕</span>`;
+  wl.appendChild(d);
+}
+
+function haversine(lat1,lng1,lat2,lng2){
+  const R=6371,dLat=(lat2-lat1)*Math.PI/180,dLng=(lng2-lng1)*Math.PI/180;
+  const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
+  return (R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a))).toFixed(1);
+}
+function formatTime(hrs){
+  if(hrs<1/60) return Math.round(hrs*3600)+' sn';
+  if(hrs<1) return Math.round(hrs*60)+' dk';
+  return Math.floor(hrs)+'s '+Math.round((hrs%1)*60)+'dk';
+}
+
+function setRouteToFromPopup(lat,lng,name){
+  document.getElementById('ri-to').value=name;
+  toggleMode('route');
+  toast('Rota bitiş noktası: '+name);
+}
+
+let myLat,myLng;
+function useMyLocationAsFrom(){
+  if(myLat) document.getElementById('ri-from').value=`${myLat.toFixed(5)},${myLng.toFixed(5)}`;
+  else toast('Önce konumunuzu bulun (L)');
+}
+
+// ── MODE TOGGLES ──
+let currentMode=null;
+function toggleMode(mode){
+  currentMode=(currentMode===mode)?null:mode;
+  document.getElementById('btn-route').classList.toggle('on',currentMode==='route');
+  document.getElementById('btn-measure').classList.toggle('on',currentMode==='measure');
+  document.getElementById('route-panel').style.display=currentMode==='route'?'flex':'none';
+  document.getElementById('measure-result').style.display=currentMode==='measure'?'block':'none';
+  document.body.classList.toggle('draw-mode',currentMode==='measure');
+  const mobR=document.getElementById('mob-route');
+  if(mobR) mobR.classList.toggle('on',currentMode==='route');
+  if(currentMode==='measure'){measurePoints=[];if(measureLine)map.removeLayer(measureLine);measureLine=null;toast('İki nokta seçin');}
+  if(currentMode==='route') toast('Rota modu aktif');
+  if(isMobile&&currentMode) toggleMobileSidebar(true);
+}
+
+// ── MEASURE ──
+let measurePoints=[],measureLine=null,measureMarkers=[];
+map.on('click',e=>{
+  if(currentMode!=='measure') return;
+  measurePoints.push(e.latlng);
+  const m=L.circleMarker(e.latlng,{radius:5,color:'#00ffb3',fillColor:'#00ffb3',fillOpacity:1,weight:2}).addTo(map);
+  measureMarkers.push(m);
+  if(measurePoints.length===2){
+    if(measureLine) map.removeLayer(measureLine);
+    measureLine=L.polyline(measurePoints,{color:'#00ffb3',weight:2,dashArray:'6,5',opacity:.9}).addTo(map);
+    const dist=haversine(measurePoints[0].lat,measurePoints[0].lng,measurePoints[1].lat,measurePoints[1].lng);
+    const km=parseFloat(dist);
+    const txt=km<1?`${(km*1000).toFixed(0)} m`:`${km.toFixed(2)} km`;
+    const area=0; // Could calc polygon area
+    document.getElementById('measure-info').innerHTML=`<span style="font-size:16px">📏</span><span>Mesafe: <strong style="color:var(--accent)">${txt}</strong></span>`;
+    document.getElementById('stat-dist').textContent=km.toFixed(1);
+    measurePoints=[];
+    setTimeout(()=>{measureMarkers.forEach(m=>map.removeLayer(m));measureMarkers=[];},4000);
+  }
+});
+
+// ── TRAFFIC ──
+let trafficOn=false,trafficMarkers=[];
+const TRAFFIC=[
+  {lat:41.037,lng:28.985,level:'high',road:'Büyükdere Cad.'},
+  {lat:41.013,lng:28.978,level:'medium',road:'Kennedy Cad.'},
+  {lat:41.048,lng:29.007,level:'low',road:'Bağlantı Yolu'},
+  {lat:41.005,lng:28.977,level:'high',road:'D100 Otoyolu'},
+  {lat:41.025,lng:28.975,level:'medium',road:'Millet Cad.'},
+  {lat:41.061,lng:28.987,level:'low',road:'Fatih Sultan Mehmet Köprüsü'},
+  {lat:40.990,lng:29.022,level:'high',road:'Kadıköy Bağlantısı'},
+  {lat:41.023,lng:29.015,level:'medium',road:'Üsküdar-Ümraniye'},
+  {lat:41.070,lng:29.020,level:'low',road:'TEM Otoyolu'},
+  {lat:41.040,lng:28.950,level:'high',road:'E5 Otoyolu'},
+  {lat:41.055,lng:28.970,level:'medium',road:'Okmeydanı Bağlantısı'},
+  {lat:40.980,lng:28.870,level:'low',road:'E80'},
+];
+const TC={high:'#ff4d6d',medium:'#ffd23f',low:'#00ffb3'};
+const TL={high:'🔴 Yoğun',medium:'🟡 Orta',low:'🟢 Akıcı'};
+function toggleTraffic(){
+  trafficOn=!trafficOn;
+  document.getElementById('btn-traffic').classList.toggle('on',trafficOn);
+  if(trafficOn){
+    trafficMarkers=TRAFFIC.map(t=>{
+      const ic=L.divIcon({html:`<div style="width:14px;height:14px;border-radius:50%;background:${TC[t.level]};border:2px solid rgba(255,255,255,.3);box-shadow:0 0 10px ${TC[t.level]}"></div>`,className:'',iconSize:[14,14],iconAnchor:[7,7]});
+      return L.marker([t.lat,t.lng],{icon:ic}).addTo(map).bindPopup(`<div class="pop-name">${TL[t.level]}</div><div class="pop-desc">${t.road}</div><span class="pop-tag" style="background:${TC[t.level]}22;color:${TC[t.level]}">TRAFİK</span>`);
+    });
+    toast('Trafik katmanı açıldı');
+  }else{
+    trafficMarkers.forEach(m=>map.removeLayer(m));
+    trafficMarkers=[];
+    toast('Trafik katmanı kapatıldı');
+  }
+}
+
+// ── TIMELINE ──
+let timelineOpen=false;
+function toggleTimeline(){
+  timelineOpen=!timelineOpen;
+  document.getElementById('timeline').style.display=timelineOpen?'flex':'none';
+  document.getElementById('btn-timeline').classList.toggle('on',timelineOpen);
+}
+function updateTimeline(val){
+  const h=parseInt(val);
+  const fmt=`${String(h).padStart(2,'0')}:00`;
+  document.getElementById('timeline-label').textContent=fmt;
+  const descs=['Gece yarısı','Gece yarısı','Gece','Gece','Sabah erken','Sabah erken','Sabah','Sabah','Sabah','Öğleden önce','Öğleden önce','Öğleden önce','Öğlen','Öğleden sonra','Öğleden sonra','Öğleden sonra','Öğleden sonra','Akşam üzeri','Akşam','Akşam','Gece','Gece','Gece','Gece yarısı'];
+  document.getElementById('timeline-label').textContent=fmt;
+  const descEl=document.getElementById('timeline-desc');
+  if(descEl) descEl.textContent=descs[h]||'';
+  if((h<6||h>=21)&&currentLayer!=='dark') setLayer('dark');
+  else if(h>=6&&h<21&&currentLayer==='dark') setLayer('street');
+}
+
+// ── WEATHER (Simulated but realistic) ──
+const WX={
+  'İstanbul':{temp:22,feels:20,desc:'Parçalı Bulutlu',icon:'⛅',humid:'68%',wind:'12 km/s',vis:'10 km',pres:'1013 hPa'},
+  'Tokyo':{temp:26,feels:29,desc:'Güneşli',icon:'☀️',humid:'72%',wind:'8 km/s',vis:'15 km',pres:'1008 hPa'},
+  'London':{temp:14,feels:11,desc:'Bulutlu',icon:'☁️',humid:'82%',wind:'22 km/s',vis:'8 km',pres:'1002 hPa'},
+  'Dubai':{temp:38,feels:44,desc:'Çok Sıcak',icon:'🌤️',humid:'45%',wind:'15 km/s',vis:'12 km',pres:'1004 hPa'},
+  'New York':{temp:19,feels:17,desc:'Hafif Rüzgarlı',icon:'🌬️',humid:'60%',wind:'28 km/s',vis:'16 km',pres:'1018 hPa'},
+  'Sydney':{temp:16,feels:14,desc:'Yağmurlu',icon:'🌧️',humid:'88%',wind:'18 km/s',vis:'6 km',pres:'998 hPa'},
+  'Moskova':{temp:5,feels:1,desc:'Soğuk',icon:'❄️',humid:'75%',wind:'20 km/s',vis:'20 km',pres:'1020 hPa'},
+  'Pekin':{temp:28,feels:31,desc:'Sisli',icon:'🌫️',humid:'55%',wind:'10 km/s',vis:'3 km',pres:'1010 hPa'},
+  'Paris':{temp:18,feels:16,desc:'Parçalı Bulutlu',icon:'⛅',humid:'70%',wind:'14 km/s',vis:'12 km',pres:'1015 hPa'},
+  'Berlin':{temp:15,feels:12,desc:'Hafif Yağmur',icon:'🌦️',humid:'78%',wind:'16 km/s',vis:'9 km',pres:'1007 hPa'},
+};
+function updateWeather(cityName,lat,lng){
+  const key=Object.keys(WX).find(k=>cityName.toLowerCase().includes(k.toLowerCase()));
+  const d=WX[key]||{temp:Math.round(15+Math.random()*20),feels:Math.round(12+Math.random()*20),desc:'Değişken',icon:'🌡️',humid:Math.round(40+Math.random()*50)+'%',wind:Math.round(5+Math.random()*30)+' km/s',vis:Math.round(5+Math.random()*15)+' km',pres:Math.round(995+Math.random()*30)+' hPa'};
+  document.getElementById('wx-temp').textContent=d.temp+'°C';
+  document.getElementById('wx-feels').textContent='Hissedilen: '+d.feels+'°C';
+  document.getElementById('wx-city').textContent=cityName.split(',')[0];
+  document.getElementById('wx-icon').textContent=d.icon;
+  document.getElementById('wx-desc').textContent=d.icon+' '+d.desc;
+  document.getElementById('wx-humid').textContent=d.humid;
+  document.getElementById('wx-wind').textContent=d.wind;
+  document.getElementById('wx-vis').textContent=d.vis;
+  document.getElementById('wx-pres').textContent=d.pres;
+}
+updateWeather('İstanbul',41.0082,28.9784);
+
+// Click on map → reverse geocode and update weather
+map.on('click',e=>{
+  if(currentMode==='measure'||currentMode==='route'||pinMode) return;
+  nominatimReverse(e.latlng.lat,e.latlng.lng).then(data=>{
+    if(data&&data.address){
+      const city=data.address.city||data.address.town||data.address.village||data.address.county||'Bilinmeyen';
+      updateWeather(city,e.latlng.lat,e.latlng.lng);
+    }
+  });
+});
+
+// ── CUSTOM MARKERS ──
+let pinMode=false, customMarkers=[];
+function addCustomMarker(){
+  pinMode=!pinMode;
+  document.getElementById('btn-pin').classList.toggle('on',pinMode);
+  document.body.style.cursor=pinMode?'cell':'crosshair';
+  toast(pinMode?'📌 Haritaya tıklayarak marker ekleyin':'Pin modu kapatıldı');
+}
+map.on('click',e=>{
+  if(!pinMode) return;
+  nominatimReverse(e.latlng.lat,e.latlng.lng).then(data=>{
+    const addr=data?formatAddress(data):'';
+    const m=L.marker(e.latlng,{icon:makeCustomIcon('#ffd23f','📌',32)}).addTo(map)
+      .bindPopup(`<div class="pop-name">📌 Özel İşaret</div>${addr?`<div class="pop-addr">📍 ${addr}</div>`:''}<div class="pop-coords">${e.latlng.lat.toFixed(6)}° K, ${e.latlng.lng.toFixed(6)}° D</div><div class="pop-actions"><span class="pop-action" onclick="copyToClip('${e.latlng.lat.toFixed(6)},${e.latlng.lng.toFixed(6)}')">📋 Kopyala</span></div>`).openPopup();
+    customMarkers.push(m);updateStats();
+  });
+});
+
+// ── CONTEXT MENU ──
+let ctxLatLng=null;
+map.on('contextmenu',e=>{
+  ctxLatLng=e.latlng;
+  const menu=document.getElementById('ctx-menu');
+  const x=Math.min(e.originalEvent.clientX,window.innerWidth-180);
+  const y=Math.min(e.originalEvent.clientY,window.innerHeight-260);
+  menu.style.left=x+'px';menu.style.top=y+'px';menu.style.display='block';
+  L.DomEvent.stopPropagation(e);
+});
+document.addEventListener('click',()=>document.getElementById('ctx-menu').style.display='none');
+document.addEventListener('touchstart',()=>document.getElementById('ctx-menu').style.display='none');
+
+function ctxRouteFrom(){if(ctxLatLng)document.getElementById('ri-from').value=`${ctxLatLng.lat.toFixed(5)}, ${ctxLatLng.lng.toFixed(5)}`;toggleMode('route');}
+function ctxRouteTo(){if(ctxLatLng)document.getElementById('ri-to').value=`${ctxLatLng.lat.toFixed(5)}, ${ctxLatLng.lng.toFixed(5)}`;toggleMode('route');}
+function ctxAddMarker(){if(!ctxLatLng)return;nominatimReverse(ctxLatLng.lat,ctxLatLng.lng).then(data=>{const addr=data?formatAddress(data):'';const m=L.marker(ctxLatLng,{icon:makeCustomIcon('#ffd23f','📌',32)}).addTo(map).bindPopup(`<div class="pop-name">📌 Özel Marker</div>${addr?`<div class="pop-addr">📍 ${addr}</div>`:''}<div class="pop-coords">${ctxLatLng.lat.toFixed(6)}° K, ${ctxLatLng.lng.toFixed(6)}° D</div>`).openPopup();customMarkers.push(m);updateStats();});}
+function ctxMeasureFrom(){if(ctxLatLng){currentMode='measure';measurePoints=[ctxLatLng];toast('İkinci noktayı seçin');}}
+function ctxCopyCoords(){if(ctxLatLng)copyToClip(`${ctxLatLng.lat.toFixed(6)}, ${ctxLatLng.lng.toFixed(6)}`);}
+function ctxOpenStreetView(){if(ctxLatLng)window.open(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ctxLatLng.lat},${ctxLatLng.lng}`,'_blank');}
+function ctxWhatIsHere(){
+  if(!ctxLatLng) return;
+  toast('Adres aranıyor...');
+  nominatimReverse(ctxLatLng.lat,ctxLatLng.lng).then(data=>{
+    if(data){
+      const addr=formatAddress(data);
+      const m=L.marker(ctxLatLng,{icon:makeCustomIcon('#c77dff','🔍',30)}).addTo(map)
+        .bindPopup(`<div class="pop-name">🔍 ${data.display_name?.split(',').slice(0,2).join(',')}</div><div class="pop-addr">📍 ${addr}</div><div class="pop-coords">${ctxLatLng.lat.toFixed(6)}° K, ${ctxLatLng.lng.toFixed(6)}° D</div>`).openPopup();
+      customMarkers.push(m);updateStats();
+    }else toast('Adres bilgisi yok');
+  });
+}
+
+// ── LOCATE ME ──
+function locateMe(){
+  const btn=document.getElementById('btn-locate');
+  btn.classList.add('on');
+  if(!navigator.geolocation){toast('Konum desteklenmiyor');return;}
+  navigator.geolocation.getCurrentPosition(pos=>{
+    const {latitude:lat,longitude:lng}=pos.coords;
+    myLat=lat;myLng=lng;
+    map.flyTo([lat,lng],17,{duration:1.8});
+    L.circleMarker([lat,lng],{radius:18,color:'#00ffb3',fillColor:'#00ffb3',fillOpacity:.12,weight:2}).addTo(map);
+    L.circleMarker([lat,lng],{radius:8,color:'#00ffb3',fillColor:'#00ffb3',fillOpacity:.5,weight:2}).addTo(map);
+    L.circleMarker([lat,lng],{radius:3,color:'white',fillColor:'white',fillOpacity:1}).addTo(map)
+      .bindPopup('<div class="pop-name">📍 Buradasınız</div><div class="pop-coords">'+lat.toFixed(6)+'° K, '+lng.toFixed(6)+'° D</div>').openPopup();
+    nominatimReverse(lat,lng).then(data=>{
+      if(data)updateWeather(data.address?.city||data.address?.town||'Konumunuz',lat,lng);
+    });
+    toast('📍 Konumunuz bulundu');
+    setTimeout(()=>btn.classList.remove('on'),2500);
+  },()=>{toast('Konum alınamadı');btn.classList.remove('on');},{enableHighAccuracy:true,timeout:10000});
+}
+
+// ── MINIMAP ──
+let minimapVisible=true;
+function toggleMinimap(){
+  minimapVisible=!minimapVisible;
+  document.getElementById('minimap-wrap').style.display=minimapVisible?'block':'none';
+  document.getElementById('btn-minimap').classList.toggle('on',minimapVisible);
+}
+map.on('move',()=>{const c=map.getCenter();minimap_inst.setView(c,Math.max(1,map.getZoom()-6));});
+map.on('moveend',()=>{const c=map.getCenter();minimap_inst.setView(c,Math.max(1,map.getZoom()-6));});
+
+// ── SIDEBAR ──
+let sidebarOpen=true;
+function toggleSidebar(){
+  sidebarOpen=!sidebarOpen;
+  document.getElementById('sidebar').classList.toggle('collapsed',!sidebarOpen);
+  const t=document.getElementById('sb-toggle');
+  t.textContent=sidebarOpen?'◀':'▶';
+  t.classList.toggle('closed',!sidebarOpen);
+  const tl=document.getElementById('timeline');
+  if(tl) tl.style.left=sidebarOpen?'var(--sidebar-w)':'0';
+}
+function toggleMobileSidebar(forceOpen){
+  const sb=document.getElementById('sidebar');
+  if(forceOpen!==undefined){
+    sb.classList.toggle('open',forceOpen);
+  } else {
+    sb.classList.toggle('open');
+  }
+}
+function toggleLayerMob(){toggleMobileSidebar(true);document.querySelector('.s-section').scrollIntoView({behavior:'smooth'});}
+
+// ── STATUS BAR ──
+map.on('mousemove',e=>{
+  document.getElementById('coords-live').textContent=`${e.latlng.lat.toFixed(5)}° K · ${e.latlng.lng.toFixed(5)}° D`;
+});
+map.on('zoomend',()=>{
+  const z=map.getZoom();
+  document.getElementById('zoom-live').textContent='Z:'+z;
+  document.getElementById('stat-zoom').textContent=z;
+  updateScaleBar(z);
+});
+function updateScaleBar(z){
+  const scales={1:[10000,'10000km'],3:[3000,'3000km'],5:[500,'500km'],7:[100,'100km'],10:[20,'20km'],12:[5,'5km'],14:[1,'1km'],16:[500,'500m'],17:[200,'200m'],18:[100,'100m'],19:[50,'50m'],20:[20,'20m'],21:[10,'10m']};
+  const key=Object.keys(scales).reverse().find(k=>z>=parseInt(k));
+  if(key){
+    const [val,lbl]=scales[key];
+    document.getElementById('scale-txt').textContent=lbl;
+  }
+}
+updateScaleBar(13);
+
+function updateStats(){
+  const total=Object.values(poiMarkerMap).flat().length+customMarkers.length+(searchMarker?1:0)+routeMarkers.length;
+  document.getElementById('stat-markers').textContent=total;
+}
+
+// Clock
+function updateClock(){
+  document.getElementById('time-live').textContent=new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+updateClock(); setInterval(updateClock,1000);
+
+// ── UTILS ──
+function resetView(){map.flyTo([20,10],3,{duration:1.8});toast('Dünya görünümü');}
+function fitAllMarkers(){
+  const all=[...Object.values(poiMarkerMap).flat(),...customMarkers,...routeMarkers];
+  if(searchMarker) all.push(searchMarker);
+  if(all.length<1){toast('Gösterilecek marker yok');return;}
+  const g=L.featureGroup(all);
+  map.fitBounds(g.getBounds(),{padding:[60,60]});
+}
+function clearAllMarkers(){
+  customMarkers.forEach(m=>map.removeLayer(m));
+  customMarkers=[];
+  if(searchMarker){map.removeLayer(searchMarker);searchMarker=null;}
+  updateStats();toast('Tüm markerlar temizlendi');
+}
+function toggleFullscreen(){
+  if(!document.fullscreenElement) document.documentElement.requestFullscreen();
+  else document.exitFullscreen();
+}
+function shareView(){
+  const c=map.getCenter();
+  const url=`${location.origin}${location.pathname}#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}`;
+  if(navigator.share){navigator.share({title:'DetshMaps',url}).catch(()=>{});}
+  else navigator.clipboard?.writeText(url).then(()=>toast('🔗 Bağlantı kopyalandı!'));
+}
+function copyToClip(txt){navigator.clipboard?.writeText(txt).then(()=>toast('📋 Kopyalandı: '+txt));}
+function refreshWeather(){
+  const c=map.getCenter();
+  nominatimReverse(c.lat,c.lng).then(data=>{
+    const city=data?.address?.city||data?.address?.town||'Mevcut konum';
+    updateWeather(city,c.lat,c.lng);toast('Hava durumu güncellendi');
+  });
+}
+function exportKML(){
+  const markers=[...customMarkers];
+  const pm=Object.values(poiMarkerMap).flat();
+  const all=[...markers,...pm];
+  if(!all.length){toast('Dışa aktarılacak marker yok');return;}
+  let kml=`<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n<Document>\n<name>DetshMaps Export</name>\n`;
+  all.forEach((m,i)=>{const ll=m.getLatLng();kml+=`<Placemark><name>Marker ${i+1}</name><Point><coordinates>${ll.lng},${ll.lat},0</coordinates></Point></Placemark>\n`;});
+  kml+='</Document>\n</kml>';
+  const blob=new Blob([kml],{type:'application/vnd.google-earth.kml+xml'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='detsh-maps.kml';a.click();
+  toast('KML dosyası indirildi');
+}
+
+// ── TOAST ──
+let toastTimer;
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg;el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('show'),2800);
+}
+
+// ── KEYBOARD SHORTCUTS ──
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT') return;
+  if(e.key==='+'||e.key==='=') map.zoomIn();
+  if(e.key==='-') map.zoomOut();
+  if(e.key==='r') toggleMode('route');
+  if(e.key==='m') toggleMode('measure');
+  if(e.key==='t') toggleTraffic();
+  if(e.key==='f') toggleFullscreen();
+  if(e.key==='l') locateMe();
+  if(e.key==='p') addCustomMarker();
+  if(e.key==='n') toggleMinimap();
+  if(e.key==='s') toggleSidebar();
+  if(e.key==='Escape'){
+    currentMode=null;pinMode=false;
+    document.body.style.cursor='crosshair';
+    document.body.classList.remove('draw-mode');
+    document.getElementById('btn-route').classList.remove('on');
+    document.getElementById('btn-measure').classList.remove('on');
+    document.getElementById('route-panel').style.display='none';
+    document.getElementById('measure-result').style.display='none';
+    document.getElementById('ctx-menu').style.display='none';
+  }
+});
+
+// ── URL HASH NAVIGATION ──
+if(location.hash){
+  const [lat,lng,z]=location.hash.slice(1).split(',').map(Number);
+  if(!isNaN(lat)&&!isNaN(lng)) setTimeout(()=>map.setView([lat,lng],z||13),100);
+}
+map.on('moveend',()=>{
+  const c=map.getCenter();
+  history.replaceState(null,'',`#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}`);
+});
+
+// ── TOUCH / MOBILE SUPPORT ──
+map.on('touchstart',()=>{document.getElementById('ctx-menu').style.display='none';});
+
+// ── STARTUP ──
+setTimeout(()=>{
+  map.flyTo([41.0082,28.9784],13,{duration:2.2});
+  toast('🗺️ DetshMaps yüklendi · Tüm dünya sokak seviyesinde');
+},500);
+
+// Resize handler
+window.addEventListener('resize',()=>{
+  const mob=window.innerWidth<=768;
+  if(mob){
+    document.getElementById('mobile-nav').style.display='flex';
+    document.getElementById('mobile-sb-btn').style.display='flex';
+  } else {
+    document.getElementById('mobile-nav').style.display='none';
+    document.getElementById('mobile-sb-btn').style.display='none';
+    const sb=document.getElementById('sidebar');
+    sb.classList.remove('open');
+  }
+});
+window.dispatchEvent(new Event('resize'));
+</script>
+</body>
+</html>
